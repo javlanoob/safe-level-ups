@@ -8,6 +8,7 @@ import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.Experience;
 import net.runelite.api.GameState;
+import net.runelite.api.MenuAction;
 import net.runelite.api.ScriptID;
 import net.runelite.api.Skill;
 import net.runelite.api.events.ClientTick;
@@ -195,10 +196,11 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 			return;
 		}
 
-		// A click on the box is about the box. Continue is handled where it is drawn, and the rest of
-		// it is not something to read as the player having moved on
+		// A click on the box is about the box, and the rest of it is not something to read as the
+		// player having moved on
 		if ((event.getParam1() >>> 16) == InterfaceID.LEVELUP_DISPLAY)
 		{
+			continued(event);
 			return;
 		}
 
@@ -208,6 +210,27 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 		// Walking off, or starting anything else, says the player is done being told about levels.
 		// A quest hands out enough of them at once to be standing in the way for a while otherwise
 		pending.clear();
+	}
+
+	/**
+	 * Continue, which the client answers by telling the server to take the box down. The server never
+	 * put it up, so nothing comes back, and what the player is left with is a prompt reading
+	 * "Please wait..." over a box that never closes. The click is answered here instead and stops
+	 * here, so the box comes down and no resume is sent for an interface the server does not have.
+	 * <p>
+	 * It arrives either as the dialogue continue the client handles itself or as an op on the prompt,
+	 * depending on how the interface was built, so both are taken.
+	 */
+	private void continued(MenuOptionClicked event)
+	{
+		if (event.getMenuAction() != MenuAction.WIDGET_CONTINUE
+			&& event.getParam1() != InterfaceID.LevelupDisplay.CONTINUE)
+		{
+			return;
+		}
+
+		event.consume();
+		levelUpInterface.requestCloseNow();
 	}
 
 	@Override
