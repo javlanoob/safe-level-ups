@@ -100,28 +100,13 @@ class LevelUpInterface
 	}
 
 	/**
-	 * How long the box stays up for a click that was not aimed at it. Nothing stalls the player while
-	 * it is open, so a click they had already lined up for something else would otherwise dismiss it
-	 * before they read it. The click still counts, it just takes effect once this has passed.
-	 * <p>
-	 * Continuing past the box on purpose, with Continue or with space, does not wait.
-	 */
-	private static final long MINIMUM_OPEN_MILLIS = 600L;
-
-	/**
 	 * How long to wait for an interface that never builds before closing it anyway. Only reached if
 	 * something went wrong, because the build normally lands on the tick after opening.
 	 */
 	private static final long NEVER_BUILT_MILLIS = 3000L;
 
-	/**
-	 * How long the box stays up after the player continues past it. One tick, so the next level takes
-	 * its place rather than the chatbox going empty for a frame, while the box the player has already
-	 * continued past is gone as soon as they asked for it to be.
-	 */
-	private static final int CONTINUE_TICKS = 1;
-
 	private final Client client;
+	private final SafeLevelUpsConfig config;
 
 	/**
 	 * The skill the box on screen is announcing, or null while there is no box.
@@ -156,15 +141,17 @@ class LevelUpInterface
 	private volatile boolean closeNow;
 
 	/**
-	 * The tick the box asked for by a continue comes down on, or 0 while that tick has not been
-	 * worked out yet. Taken on the client thread rather than where the continue is answered, since
-	 * that can be the keyboard thread.
+	 * The tick the box asked for by a continue comes down on, and whether it has been worked out yet.
+	 * Taken on the client thread rather than where the continue is answered, since that can be the
+	 * keyboard thread.
 	 */
 	private int closeTick;
+	private boolean closeTickSet;
 
-	LevelUpInterface(Client client)
+	LevelUpInterface(Client client, SafeLevelUpsConfig config)
 	{
 		this.client = client;
+		this.config = config;
 	}
 
 	boolean isOpen()
@@ -196,6 +183,7 @@ class LevelUpInterface
 		closeRequested = false;
 		closeNow = false;
 		closeTick = 0;
+		closeTickSet = false;
 
 		populate();
 		rebuild = true;
@@ -217,6 +205,7 @@ class LevelUpInterface
 		closeRequested = false;
 		closeNow = false;
 		closeTick = 0;
+		closeTickSet = false;
 		openedAt = System.currentTimeMillis();
 		shownAt = 0;
 
@@ -275,6 +264,7 @@ class LevelUpInterface
 		closeRequested = false;
 		closeNow = false;
 		closeTick = 0;
+		closeTickSet = false;
 
 		unhide(InterfaceID.Chatbox.MES_TEXT);
 		unhide(InterfaceID.Chatbox.MES_TEXT2);
@@ -300,15 +290,18 @@ class LevelUpInterface
 			return;
 		}
 
-		// Aimed at the box, so there is nothing to protect the player from. It comes down on the next
-		// tick, where whatever is waiting replaces it instead of the chatbox going empty in between
+		// Aimed at the box, so there is nothing to protect the player from. It holds for the delay
+		// the player set, where whatever is waiting replaces it instead of the chatbox going empty
+		// in between, and no delay takes it down on the frame they asked
 		if (closeNow)
 		{
-			if (closeTick == 0)
+			if (!closeTickSet)
 			{
-				closeTick = client.getTickCount() + CONTINUE_TICKS;
+				closeTickSet = true;
+				closeTick = client.getTickCount() + Math.max(0, config.closeDelay());
 			}
-			else if (client.getTickCount() >= closeTick)
+
+			if (client.getTickCount() >= closeTick)
 			{
 				close();
 			}
@@ -328,7 +321,7 @@ class LevelUpInterface
 			return;
 		}
 
-		if (now - shownAt >= MINIMUM_OPEN_MILLIS)
+		if (now - shownAt >= Math.max(0, config.clickGrace()))
 		{
 			close();
 		}
@@ -340,8 +333,8 @@ class LevelUpInterface
 	}
 
 	/**
-	 * The player continuing past the box, which hands straight over to whatever is waiting behind it
-	 * on the next tick. It does not sit out the minimum a stray click has to.
+	 * The player continuing past the box, which holds for the close delay and then hands straight
+	 * over to whatever is waiting behind it. It does not sit out the grace a stray click has to.
 	 */
 	void requestCloseNow()
 	{
@@ -359,6 +352,7 @@ class LevelUpInterface
 		closeRequested = false;
 		closeNow = false;
 		closeTick = 0;
+		closeTickSet = false;
 
 		if (open == null)
 		{

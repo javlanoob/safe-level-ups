@@ -1,5 +1,6 @@
 package com.safelevelups;
 
+import com.google.inject.Provides;
 import java.awt.event.KeyEvent;
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -24,6 +25,7 @@ import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.vars.InputType;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.input.KeyListener;
 import net.runelite.client.input.KeyManager;
@@ -45,6 +47,15 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 
 	@Inject
 	private KeyManager keyManager;
+
+	@Inject
+	private SafeLevelUpsConfig config;
+
+	@Provides
+	SafeLevelUpsConfig provideConfig(ConfigManager configManager)
+	{
+		return configManager.getConfig(SafeLevelUpsConfig.class);
+	}
 
 	/**
 	 * A 99 also brings a second pop-up on another interface, pointing at the skillcape seller. Its
@@ -72,7 +83,7 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 	@Override
 	protected void startUp()
 	{
-		levelUpInterface = new LevelUpInterface(client);
+		levelUpInterface = new LevelUpInterface(client, config);
 		keyManager.registerKeyListener(this);
 		clientThread.invoke(this::rememberExperience);
 	}
@@ -203,6 +214,12 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 
 		// Walking off, or starting anything else, says the player is done being told about levels.
 		// A quest hands out enough of them at once to be standing in the way for a while otherwise.
+		// Turned off, nothing but a continue takes a box down, so a misclick cannot cost a level
+		if (!config.closeOnClick())
+		{
+			return;
+		}
+
 		// Read in the beat between two boxes as well as under one: the chatbox is empty in there but
 		// the levels behind it are still coming, and a step taken in that moment means the same as a
 		// step taken while one is up
@@ -244,7 +261,7 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 	@Override
 	public void keyTyped(KeyEvent event)
 	{
-		if (event.getKeyChar() != ' ' || !levelUpInterface.isOpen())
+		if (event.getKeyChar() != ' ' || !config.continueOnSpace() || !levelUpInterface.isOpen())
 		{
 			return;
 		}
