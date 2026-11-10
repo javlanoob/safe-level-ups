@@ -212,25 +212,33 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked event)
 	{
-		if (!levelUpInterface.isOpen())
-		{
-			return;
-		}
+		boolean open = levelUpInterface.isOpen();
 
 		// A click on the box is about the box, and the rest of it is not something to read as the
 		// player having moved on
-		if ((event.getParam1() >>> 16) == InterfaceID.LEVELUP_DISPLAY)
+		if (open && (event.getParam1() >>> 16) == InterfaceID.LEVELUP_DISPLAY)
 		{
 			continued(event);
 			return;
 		}
 
-		// Whatever the click was for, it goes through to the game. The box just gets out of the way
-		levelUpInterface.requestClose();
-
 		// Walking off, or starting anything else, says the player is done being told about levels.
-		// A quest hands out enough of them at once to be standing in the way for a while otherwise
+		// A quest hands out enough of them at once to be standing in the way for a while otherwise.
+		// Read in the beat between two boxes as well as under one: the chatbox is empty in there but
+		// the levels behind it are still coming, and a step taken in that moment means the same as a
+		// step taken while one is up
+		if (!open && pending.isEmpty())
+		{
+			return;
+		}
+
 		pending.clear();
+
+		// Whatever the click was for, it goes through to the game. The box just gets out of the way
+		if (open)
+		{
+			levelUpInterface.requestClose();
+		}
 	}
 
 	/**
