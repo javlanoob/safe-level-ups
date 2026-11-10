@@ -114,6 +114,14 @@ class LevelUpInterface
 	 */
 	private static final long NEVER_BUILT_MILLIS = 3000L;
 
+	/**
+	 * How long the box stays up after the player continues past it. The game answers a continue a
+	 * round trip later, so the box stands for a beat and then the next one takes its place, which is
+	 * what the player is used to seeing. Coming down the moment it is clicked reads as a flicker and
+	 * leaves the chatbox empty in between.
+	 */
+	private static final int CONTINUE_TICKS = 2;
+
 	private final Client client;
 
 	/**
@@ -147,6 +155,13 @@ class LevelUpInterface
 	 * the second kind.
 	 */
 	private volatile boolean closeNow;
+
+	/**
+	 * The tick the box asked for by a continue comes down on, or 0 while that tick has not been
+	 * worked out yet. Taken on the client thread rather than where the continue is answered, since
+	 * that can be the keyboard thread.
+	 */
+	private int closeTick;
 
 	LevelUpInterface(Client client)
 	{
@@ -200,6 +215,7 @@ class LevelUpInterface
 		this.level = level;
 		closeRequested = false;
 		closeNow = false;
+		closeTick = 0;
 		openedAt = System.currentTimeMillis();
 		shownAt = 0;
 
@@ -257,6 +273,7 @@ class LevelUpInterface
 		rebuild = false;
 		closeRequested = false;
 		closeNow = false;
+		closeTick = 0;
 
 		unhide(InterfaceID.Chatbox.MES_TEXT);
 		unhide(InterfaceID.Chatbox.MES_TEXT2);
@@ -282,10 +299,18 @@ class LevelUpInterface
 			return;
 		}
 
-		// Aimed at the box, so there is nothing to protect the player from
+		// Aimed at the box, so there is nothing to protect the player from. It still stands for the
+		// beat the game would take to answer the continue, and whatever is waiting replaces it
 		if (closeNow)
 		{
-			close();
+			if (closeTick == 0)
+			{
+				closeTick = client.getTickCount() + CONTINUE_TICKS;
+			}
+			else if (client.getTickCount() >= closeTick)
+			{
+				close();
+			}
 			return;
 		}
 
@@ -314,9 +339,9 @@ class LevelUpInterface
 	}
 
 	/**
-	 * The player continuing past the box, which comes down at once rather than sitting out the
-	 * minimum a stray click has to. Whatever is waiting behind it goes up a couple of ticks later,
-	 * which is the beat the game leaves between one box and the next.
+	 * The player continuing past the box, which stands for a couple of ticks more and then hands
+	 * straight over to whatever is waiting behind it, the way the game answers a continue a round
+	 * trip later. It does not sit out the minimum a stray click has to.
 	 */
 	void requestCloseNow()
 	{
@@ -333,6 +358,7 @@ class LevelUpInterface
 		rebuild = false;
 		closeRequested = false;
 		closeNow = false;
+		closeTick = 0;
 
 		if (open == null)
 		{
