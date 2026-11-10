@@ -59,6 +59,20 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 	 */
 	private static final int UNKNOWN = -1;
 
+	/**
+	 * How long the chatbox is left empty between one box coming down and the next going up. The game
+	 * puts a level up on screen by being asked for it and answering, and that round trip is what the
+	 * player is used to seeing: continue, a beat, the next one. Straight through on the same frame
+	 * reads as a flicker and the level in the middle can go past unread.
+	 */
+	private static final int GAP_TICKS = 2;
+
+	/**
+	 * No box has come down yet, kept far enough back that the gap since is never short enough to hold
+	 * the first one of a login up.
+	 */
+	private static final int NEVER = Integer.MIN_VALUE / 2;
+
 	private final int[] lastExperience = forgottenExperience();
 	private final Deque<LevelUp> pending = new ArrayDeque<>();
 	private LevelUpInterface levelUpInterface;
@@ -68,6 +82,13 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 	 * client holds one copy of an interface, so one of them being up is the other one being refused.
 	 */
 	private boolean gameLevelUp;
+
+	/**
+	 * The tick the last box came down on, whichever way it went, and whether one was up the frame
+	 * before, which is how the coming down is noticed.
+	 */
+	private int closedTick = NEVER;
+	private boolean wasOpen;
 
 	@Override
 	protected void startUp()
@@ -271,8 +292,14 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 	{
 		levelUpInterface.onClientTick();
 
-		// On the same frame as the close above, so pressing Continue on one level puts the next one
-		// up straight away rather than leaving the chatbox empty until the tick comes round
+		// Read after the close above, so a box that just went is counted as gone from this frame on
+		boolean open = levelUpInterface.isOpen();
+		if (wasOpen && !open)
+		{
+			closedTick = client.getTickCount();
+		}
+		wasOpen = open;
+
 		showNext();
 	}
 
@@ -290,6 +317,13 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 		// Asking for the interface while the game has it would only be refused, and being refused
 		// costs the chatbox a flicker on the way back out
 		if (pending.isEmpty() || levelUpInterface.isOpen() || gameLevelUp)
+		{
+			return;
+		}
+
+		// A beat between boxes, the way the game answers a continue a round trip later rather than
+		// at once. The first box of a run does not wait, since nothing came down before it
+		if (client.getTickCount() - closedTick < GAP_TICKS)
 		{
 			return;
 		}
@@ -340,6 +374,8 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 		Arrays.fill(lastExperience, UNKNOWN);
 		pending.clear();
 		gameLevelUp = false;
+		closedTick = NEVER;
+		wasOpen = false;
 	}
 
 	/**

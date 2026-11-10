@@ -314,9 +314,9 @@ class LevelUpInterface
 	}
 
 	/**
-	 * The player continuing past the box, which comes down at once. Anything waiting behind it is up
-	 * on the same frame, so a quest handing out a pile of levels is gone through at the speed of the
-	 * clicking rather than a tick at a time.
+	 * The player continuing past the box, which comes down at once rather than sitting out the
+	 * minimum a stray click has to. Whatever is waiting behind it goes up a couple of ticks later,
+	 * which is the beat the game leaves between one box and the next.
 	 */
 	void requestCloseNow()
 	{
