@@ -228,6 +228,13 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 			return;
 		}
 
+		// A level held back by a dialogue or a prompt has not had its turn yet, and the click is about
+		// whatever is in front of it, so it stays in the queue
+		if (!open && !isChatboxFree())
+		{
+			return;
+		}
+
 		pending.clear();
 
 		// Whatever the click was for, it goes through to the game. The box just gets out of the way
@@ -312,25 +319,7 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 	 */
 	private void showNext()
 	{
-		// Asking for the interface while the game has it would only be refused, and being refused
-		// costs the chatbox a flicker on the way back out
-		if (pending.isEmpty() || levelUpInterface.isOpen() || gameLevelUp)
-		{
-			return;
-		}
-
-		// Wait for the chatbox to be free, so this never replaces a dialogue the player is reading
-		Widget chatbox = client.getWidget(InterfaceID.Chatbox.MES_LAYER);
-		if (chatbox == null || !chatbox.isHidden())
-		{
-			return;
-		}
-
-		// A prompt such as "Enter amount:" or a bank search draws on the chatbox's own text
-		// components, which sit beside the message layer rather than inside it, so the layer still
-		// reads as hidden while they are on screen. The input type is what says the chatbox is busy,
-		// and it covers panels other plugins put there as well as the game's own prompts
-		if (client.getVarcIntValue(VarClientID.MESLAYERMODE) != InputType.NONE.getType())
+		if (pending.isEmpty() || levelUpInterface.isOpen() || !isChatboxFree())
 		{
 			return;
 		}
@@ -344,6 +333,32 @@ public class SafeLevelUpsPlugin extends Plugin implements KeyListener
 		{
 			pending.remove();
 		}
+	}
+
+	/**
+	 * Whether nothing of the game's, or of another plugin's, is in the way of a box.
+	 */
+	private boolean isChatboxFree()
+	{
+		// Asking for the interface while the game has it would only be refused, and being refused
+		// costs the chatbox a flicker on the way back out
+		if (gameLevelUp)
+		{
+			return false;
+		}
+
+		// Wait for the chatbox to be free, so this never replaces a dialogue the player is reading
+		Widget chatbox = client.getWidget(InterfaceID.Chatbox.MES_LAYER);
+		if (chatbox == null || !chatbox.isHidden())
+		{
+			return false;
+		}
+
+		// A prompt such as "Enter amount:" or a bank search draws on the chatbox's own text
+		// components, which sit beside the message layer rather than inside it, so the layer still
+		// reads as hidden while they are on screen. The input type is what says the chatbox is busy,
+		// and it covers panels other plugins put there as well as the game's own prompts
+		return client.getVarcIntValue(VarClientID.MESLAYERMODE) == InputType.NONE.getType();
 	}
 
 	private void rememberExperience()
